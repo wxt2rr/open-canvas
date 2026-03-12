@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_CLICK_SUGGEST_URL=http://localhost:9527
+      - NEXT_PUBLIC_OCR_URL=http://localhost:8002
+      - NEXT_PUBLIC_AGENT_URL=http://localhost:8010
+    restart: always
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: ./apps/backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./apps/backend/data:/app/data
+    environment:
+      - PORT=8000
+      - JWT_SECRET=lovart-secret-key-change-me
+    restart: always
+
+  agent-py:
+    build:
+      context: ./services/agent-py
+      dockerfile: Dockerfile
+    ports:
+      - "8010:8010"
+    volumes:
+      - ./services/agent-py:/app
+    environment:
+      - PORT=8010
+    restart: always
+
+  click-suggest:
+    build:
+      context: ./services/click_suggest
+      dockerfile: Dockerfile
+    ports:
+      - "9527:9527"
+    volumes:
+      - ./services/click_suggest:/app
+    environment:
+      - PORT=9527
+      - DEVICE_TYPE=auto
+    # Uncomment the following to enable GPU support (requires NVIDIA Container Toolkit)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    restart: always
+
+  ocr:
+    build:
+      context: ./services/ocr
+      dockerfile: Dockerfile
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./services/ocr:/app
+    environment:
+      - PORT=8002
+    restart: always

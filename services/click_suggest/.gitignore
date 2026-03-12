@@ -1,0 +1,11 @@
+__pycache__
+.venv
+.env
+*.pt
+*.pth
+*.onnx
+debug_latest_image.jpg
+test_mask_*.png
+test_mask_corrected_*.png
+MobileSAM-master.zip
+mask_result/

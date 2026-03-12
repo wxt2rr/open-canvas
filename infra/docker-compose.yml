@@ -1,0 +1,27 @@
+version: "3.9"
+services:
+  web:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ../apps/web:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+  api:
+    image: node:20-alpine
+    working_dir: /app
+    command: ["node","apps/backend/server.js"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - ..:/app
+  agent:
+    image: python:3.10-alpine
+    working_dir: /app
+    command: ["python","services/agent-py/app.py"]
+    ports:
+      - "8001:8001"
+    volumes:
+      - ..:/app

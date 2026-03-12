@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Open Lovart Canvas (MVP)</title>
+    <style>
+      :root {
+        --bg: #f5f6f8;
+        --panel: #ffffff;
+        --border: #e6e8eb;
+        --text: #1f2328;
+        --muted: #6b7280;
+        --primary: #4f46e5;
+        --radius: 10px;
+        --shadow: 0 8px 24px rgba(15,23,42,0.08);
+      }
+      html, body { height: 100%; margin: 0; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+      #app { display: grid; grid-template-columns: 64px 1fr 360px; height: 100%; }
+      .toolcol { border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; background: linear-gradient(180deg, #fbfbfb, #f3f4f6); }
+      .iconbtn { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); display: grid; place-items: center; box-shadow: var(--shadow); }
+      .iconbtn:hover { border-color: #d1d5db; transform: translateY(-1px); }
+      .sidebar { border-left: 1px solid var(--border); padding: 16px; overflow: auto; background: var(--panel); }
+      .canvas-wrap { position: relative; background: var(--bg); display: grid; place-items: center; }
+      #canvas { border: 1px solid var(--border); background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); }
+      .floating-bar { position: absolute; display: none; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); z-index: 10; }
+      .floating-bar .metric { font-size: 12px; color: var(--muted); margin-right: 12px; }
+      .ai-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+      .ai-tabs button { padding: 6px 10px; border: 1px solid var(--border); background: var(--panel); border-radius: 8px; }
+      .panel { margin-top: 12px; }
+      textarea { width: 100%; height: 120px; border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+      button { padding: 6px 10px; border: 1px solid var(--border); background: var(--panel); border-radius: 8px; }
+      .status { font-size: 12px; color: var(--muted); }
+      .list { border: 1px solid var(--border); border-radius: 12px; padding: 8px; max-height: 220px; overflow: auto; background: var(--panel); box-shadow: var(--shadow); }
+      .card { border: 1px solid var(--border); border-radius: 12px; padding: 8px; margin-bottom: 8px; background: var(--panel); box-shadow: var(--shadow); }
+      .statusbar { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px; box-shadow: var(--shadow); }
+    </style>
+    <script src="https://unpkg.com/fabric@5.3.0/dist/fabric.min.js"></script>
+    <script type="module">
+      const canvas = new fabric.Canvas('canvas', { preserveObjectStacking: true, selection: true });
+      function genId(){ return 'node-' + Math.random().toString(36).slice(2,8) }
+      function findById(id){ if(!id) return null; return canvas.getObjects().find(o => o.customId===id)||null }
+      function createFabricObjectFromNode(node){ const common={ left: node.transform?.x||0, top: node.transform?.y||0, angle: node.transform?.angle||0, scaleX: node.transform?.scaleX||1, scaleY: node.transform?.scaleY||1, selectable: true, objectCaching: true }; let obj=null; if(node.type==='Rect'){ obj=new fabric.Rect({ width: node.size?.width||100, height: node.size?.height||80, fill: node.style?.fill||'#cccccc', stroke: node.style?.stroke||'#333', strokeWidth: node.style?.strokeWidth||1, ...common }); } else if(node.type==='Ellipse'){ obj=new fabric.Ellipse({ rx:(node.size?.width||100)/2, ry:(node.size?.height||80)/2, fill: node.style?.fill||'#ddeeff', stroke: node.style?.stroke||'#333', strokeWidth: node.style?.strokeWidth||1, ...common }); } else if(node.type==='Text'){ obj=new fabric.Textbox(node.text||'文本', { fontSize: node.style?.fontSize||24, fill: node.style?.fill||'#222', ...common }); } if(obj) obj.set('customId', node.id||genId()); return obj }
+      function applyOperation(op){ const t=op.type; const p=op.payload||{}; if(t==='add_node'){ const node=createFabricObjectFromNode(p.node); if(node){ canvas.add(node); canvas.requestRenderAll(); } } else if(t==='update_props'){ const obj=findById(p.id); if(obj){ Object.assign(obj, p.props||{}); obj.setCoords(); canvas.requestRenderAll(); } } else if(t==='transform'){ const obj=findById(p.id); if(obj){ const {x,y,scaleX,scaleY,angle}=p.transform||{}; if(typeof x==='number') obj.left=x; if(typeof y==='number') obj.top=y; if(typeof scaleX==='number') obj.scaleX=scaleX; if(typeof scaleY==='number') obj.scaleY=scaleY; if(typeof angle==='number') obj.angle=angle; obj.setCoords(); canvas.requestRenderAll(); } } else if(t==='delete_node'){ const obj=findById(p.id); if(obj) canvas.remove(obj); canvas.requestRenderAll(); } else if(t==='place_asset'){ const {id,x,y,width,height}=p; if(typeof id==='string'){ const imgEl=new Image(); imgEl.onload=()=>{ const image=new fabric.Image(imgEl,{ left:x||0, top:y||0, selectable:true, objectCaching:true }); if(width && height) image.set({ scaleX: width/imgEl.width, scaleY: height/imgEl.height }); image.set('customId', p.nodeId || `asset-${id}`); canvas.add(image); canvas.requestRenderAll(); }; imgEl.crossOrigin='anonymous'; imgEl.src=`/assets/${id}`; } } else if(t==='apply_style'){ const obj=findById(p.id); if(obj){ const style=p.style||{}; Object.keys(style).forEach(k=>obj.set(k, style[k])); obj.setCoords(); canvas.requestRenderAll(); } } }
+      const history={ stack:[], offset:-1 };
+      function pushHistory(op){ history.stack=history.stack.slice(0, history.offset+1); history.stack.push(op); history.offset++ }
+      function undo(){ if(history.offset<0) return; history.offset-- }
+      function redo(){ if(history.offset+1>=history.stack.length) return; history.offset++ }
+      document.getElementById('tool-rect').onclick=()=>{ const node={ id: genId(), type:'Rect', transform:{ x:100, y:100 }, size:{ width:160, height:120 }, style:{ fill:'#cce5ff' } }; const op={ type:'add_node', payload:{ node } }; applyOperation(op); pushHistory(op) };
+      document.getElementById('tool-ellipse').onclick=()=>{ const node={ id: genId(), type:'Ellipse', transform:{ x:300, y:180 }, size:{ width:160, height:120 }, style:{ fill:'#ffe5cc' } }; const op={ type:'add_node', payload:{ node } }; applyOperation(op); pushHistory(op) };
+      document.getElementById('tool-text').onclick=()=>{ const node={ id: genId(), type:'Text', transform:{ x:500, y:120 }, text:'Hello', style:{ fontSize:28, fill:'#222' } }; const op={ type:'add_node', payload:{ node } }; applyOperation(op); pushHistory(op) };
+      document.getElementById('tool-image').addEventListener('change', async (e)=>{ const file=e.target.files?.[0]; if(!file) return; const dataUrl=await new Promise((resolve,reject)=>{ const r=new FileReader(); r.onload=()=>resolve(r.result); r.onerror=reject; r.readAsDataURL(file); }); const resp=await fetch('/assets/upload',{ method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ dataUrl, mime: file.type }) }); const { assetId }=await resp.json(); const op={ type:'place_asset', payload:{ id: assetId, x:200, y:200, width:256, height:256, nodeId: genId() } }; applyOperation(op); pushHistory(op) });
+      document.getElementById('tool-image-btn').onclick=()=>document.getElementById('tool-image').click();
+      document.getElementById('tool-undo').onclick=undo; document.getElementById('tool-redo').onclick=redo;
+      function download(name,url){ const a=document.createElement('a'); a.href=url; a.download=name; a.click() }
+      document.getElementById('tool-export-png').onclick=()=>{ const url=canvas.toDataURL({ format:'png', multiplier:2 }); download('canvas.png', url) };
+      document.getElementById('tool-export-svg').onclick=()=>{ const svg=canvas.toSVG(); const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); download('canvas.svg', url) };
+      document.getElementById('ai-run').onclick=async ()=>{ const prompt=document.getElementById('ai-prompt').value.trim(); const status=document.getElementById('ai-status'); const model=document.getElementById('model-select').value; const useSel=document.getElementById('use-selection').checked; status.textContent='运行中…'; try{ const active=useSel?canvas.getActiveObjects():[]; const selection=active.map(o=>({ id:o.customId, bbox: o.getBoundingRect(true,true) })); const resp=await fetch('/agents/run',{ method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ prompt, context:{ selection, page:{ width: canvas.getWidth(), height: canvas.getHeight() }, model:{ id:model } } }) }); const data=await resp.json(); const ops=data.operations||[]; const results=document.getElementById('ai-results'); results.innerHTML=''; for(const op of ops){ applyOperation(op); pushHistory(op); if(op.type==='place_asset'){ const card=document.createElement('div'); card.className='card'; const img=document.createElement('img'); img.src='/assets/'+op.payload.id; img.style.maxWidth='100%'; img.style.borderRadius='10px'; const desc=document.createElement('div'); desc.className='status'; desc.textContent='生成图片，已应用到画布'; const actions=document.createElement('div'); const dl=document.createElement('button'); dl.textContent='下载'; dl.onclick=()=>{ const a=document.createElement('a'); a.href=img.src; a.download='result.png'; a.click() }; actions.appendChild(dl); card.appendChild(img); card.appendChild(desc); card.appendChild(actions); results.appendChild(card); } } status.textContent=data.explanation||'完成' }catch(e){ status.textContent='失败：'+e.message } };
+
+      // 浮动工具条逻辑
+      const bar=document.getElementById('floating-bar');
+      function updateFloatingBar(){ const active=canvas.getActiveObject(); if(!active){ bar.style.display='none'; return } const r=active.getBoundingRect(true,true); const zoom=canvas.getZoom(); const canvasEl=canvas.getElement(); const rect=canvasEl.getBoundingClientRect(); const x=rect.left + r.left*zoom + r.width*zoom/2 - bar.offsetWidth/2; const y=rect.top + r.top*zoom - bar.offsetHeight - 8; bar.style.left=x+'px'; bar.style.top=y+'px'; bar.style.display='flex'; document.getElementById('sel-metric').textContent=`${Math.round(r.width)}×${Math.round(r.height)} · ${Math.round(active.left||0)},${Math.round(active.top||0)} · ↻${Math.round(active.angle||0)}` }
+      canvas.on('selection:created', updateFloatingBar);
+      canvas.on('selection:updated', updateFloatingBar);
+      canvas.on('selection:cleared', ()=>{ bar.style.display='none' });
+      canvas.on('object:modified', updateFloatingBar);
+      canvas.on('mouse:wheel', ()=>{ setTimeout(()=>updateFloatingBar(),0) });
+
+      function align(h){ const o=canvas.getActiveObject(); if(!o) return; const cw=canvas.getWidth(), ch=canvas.getHeight(); const b=o.getBoundingRect(true,true); if(h==='left') o.left=0; if(h==='center') o.left=(cw - b.width)/2; if(h==='right') o.left=cw - b.width; if(h==='top') o.top=0; if(h==='middle') o.top=(ch - b.height)/2; if(h==='bottom') o.top=ch - b.height; o.setCoords(); canvas.requestRenderAll(); updateFloatingBar() }
+      document.getElementById('align-left').onclick=()=>align('left');
+      document.getElementById('align-center').onclick=()=>align('center');
+      document.getElementById('align-right').onclick=()=>align('right');
+      document.getElementById('align-top').onclick=()=>align('top');
+      document.getElementById('align-middle').onclick=()=>align('middle');
+      document.getElementById('align-bottom').onclick=()=>align('bottom');
+      document.getElementById('bring-front').onclick=()=>{ const o=canvas.getActiveObject(); if(o){ o.bringToFront(); canvas.requestRenderAll(); }}
+      document.getElementById('send-back').onclick=()=>{ const o=canvas.getActiveObject(); if(o){ o.sendToBack(); canvas.requestRenderAll(); }}
+      document.getElementById('duplicate').onclick=()=>{ const o=canvas.getActiveObject(); if(!o) return; o.clone(clone=>{ clone.set({ left:(o.left||0)+20, top:(o.top||0)+20 }); clone.set('customId', genId()); canvas.add(clone); canvas.requestRenderAll(); updateFloatingBar() }) }
+      document.getElementById('delete').onclick=()=>{ const o=canvas.getActiveObject(); if(o){ canvas.remove(o); canvas.discardActiveObject(); canvas.requestRenderAll(); bar.style.display='none' }}
+      document.getElementById('ai-use-selection').onclick=()=>document.getElementById('ai-run').click();
+
+      // 图层与资产列表
+      function refreshLayers(){ const list=document.getElementById('layer-list'); list.innerHTML=''; canvas.getObjects().forEach(o=>{ const item=document.createElement('div'); item.textContent=(o.type||'object')+' · '+(o.customId||''); item.style.cursor='pointer'; item.onclick=()=>{ canvas.setActiveObject(o); updateFloatingBar() }; list.appendChild(item) }) }
+      canvas.on('object:added', refreshLayers);
+      canvas.on('object:removed', refreshLayers);
+      canvas.on('object:modified', refreshLayers);
+      refreshLayers();
+      async function refreshAssets(){ const res=await fetch('/assets/list'); const data=await res.json(); const list=document.getElementById('asset-list'); list.innerHTML=''; (data.assets||[]).forEach(id=>{ const item=document.createElement('div'); item.innerHTML=`<img src="/assets/${id}" style="max-width:100%;border:1px solid #eee"/>`; list.appendChild(item) }) }
+      setInterval(refreshAssets, 3000);
+
+      // 缩放控制
+      function updateZoom(){ document.getElementById('zoom-label').textContent=Math.round(canvas.getZoom()*100)+'%' }
+      document.getElementById('zoom-in').onclick=()=>{ canvas.setZoom(canvas.getZoom()*1.1); updateZoom(); updateFloatingBar() };
+      document.getElementById('zoom-out').onclick=()=>{ canvas.setZoom(canvas.getZoom()/1.1); updateZoom(); updateFloatingBar() };
+      document.getElementById('zoom-reset').onclick=()=>{ canvas.setZoom(1); canvas.setViewportTransform([1,0,0,1,0,0]); updateZoom(); updateFloatingBar() };
+      updateZoom();
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <div class="toolcol">
+        <button id="tool-pointer" class="iconbtn" title="指针"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 3l14 7-6 2 2 6-3 1-2-6-5-10z" stroke="#374151" stroke-width="1.5"/></svg></button>
+        <button id="tool-rect" class="iconbtn" title="矩形"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="14" rx="2" stroke="#374151" stroke-width="1.5"/></svg></button>
+        <button id="tool-ellipse" class="iconbtn" title="椭圆"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="12" rx="7" ry="9" stroke="#374151" stroke-width="1.5"/></svg></button>
+        <button id="tool-text" class="iconbtn" title="文本"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 6h12M12 6v12" stroke="#374151" stroke-width="1.5"/></svg></button>
+        <label title="图片">
+          <input type="file" id="tool-image" accept="image/*" style="display:none" />
+          <button id="tool-image-btn" class="iconbtn" title="图片"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="#374151" stroke-width="1.5"/><circle cx="9" cy="10" r="2" stroke="#374151" stroke-width="1.5"/><path d="M7 17l3-3 2 2 4-4 3 5" stroke="#374151" stroke-width="1.5"/></svg></button>
+        </label>
+        <button id="tool-undo" class="iconbtn" title="撤销">↶</button>
+        <button id="tool-redo" class="iconbtn" title="重做">↷</button>
+        <button id="tool-export-png" class="iconbtn" title="导出 PNG">PNG</button>
+        <button id="tool-export-svg" class="iconbtn" title="导出 SVG">SVG</button>
+      </div>
+      <div class="canvas-wrap">
+        <div class="floating-bar" id="floating-bar">
+          <span class="metric" id="sel-metric">W×H · X/Y · ↻</span>
+          <button id="align-left">左对齐</button>
+          <button id="align-center">水平居中</button>
+          <button id="align-right">右对齐</button>
+          <button id="align-top">顶对齐</button>
+          <button id="align-middle">垂直居中</button>
+          <button id="align-bottom">底对齐</button>
+          <button id="bring-front">置顶</button>
+          <button id="send-back">置底</button>
+          <button id="duplicate">复制</button>
+          <button id="delete">删除</button>
+          <button id="ai-use-selection">用选区运行AI</button>
+        </div>
+        <canvas id="canvas" width="1600" height="900"></canvas>
+        <div class="statusbar">
+          <span>缩放：<span id="zoom-label">100%</span></span>
+          <button id="zoom-in">+</button>
+          <button id="zoom-out">-</button>
+          <button id="zoom-reset">重置</button>
+        </div>
+      </div>
+      <div class="sidebar">
+        <div class="ai-tabs">
+          <button data-tab="image" class="ai-tab">Image</button>
+          <button data-tab="video" class="ai-tab">Video</button>
+          <button data-tab="3d" class="ai-tab">3D</button>
+        </div>
+        <div class="panel">
+          <label>模型：</label>
+          <select id="model-select">
+            <option value="nano-banana-pro">Nano Banana Pro</option>
+            <option value="nano-banana">Nano Banana</option>
+            <option value="sdxl">SDXL</option>
+          </select>
+        </div>
+        <div class="panel">
+          <h3 style="margin:8px 0">AI 智能体</h3>
+          <textarea id="ai-prompt" placeholder="例如：为海报生成圣诞主题背景并居中布局"></textarea>
+          <div style="display:flex; align-items:center; gap:8px; margin:8px 0">
+            <label style="display:flex; align-items:center; gap:6px"><input type="checkbox" id="use-selection" checked /> 使用当前选区作为上下文</label>
+            <button id="ai-run" style="background: var(--primary); color:#fff; border-color:var(--primary)">运行</button>
+          </div>
+          <div class="status" id="ai-status"></div>
+          <div id="ai-results" class="list"></div>
+        </div>
+        <div class="panel">
+          <h3>图层</h3>
+          <div id="layer-list" class="list"></div>
+        </div>
+        <div class="panel">
+          <h3>资产</h3>
+          <div id="asset-list" class="list"></div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

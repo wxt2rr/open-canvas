@@ -1,0 +1,19 @@
+fastapi==0.123.10
+uvicorn[standard]==0.38.0
+click>=8.0.0
+python-dotenv==1.0.1
+numpy==2.3.5
+Pillow==12.0.0
+torch==2.7.1
+torchvision
+# SAM 2 & Vision Utils
+ultralytics>=8.3.0
+opencv-python-headless>=4.10.0
+# Qwen2.5-VL Support
+transformers>=4.49.0
+accelerate>=0.34.0
+qwen-vl-utils>=0.0.8
+# Remove old dependencies
+# mobile_sam
+# deep_translator
+# opencv-python (ultralytics installs opencv-python)

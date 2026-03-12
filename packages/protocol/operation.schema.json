@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Operation",
+  "type": "object",
+  "required": ["type", "payload"],
+  "properties": {
+    "op_id": { "type": "string" },
+    "type": { "type": "string", "enum": ["add_node", "update_props", "transform", "delete_node", "place_asset", "apply_style"] },
+    "payload": { "type": "object" },
+    "author": { "type": "string", "enum": ["user", "agent"] },
+    "ts": { "type": "string" },
+    "revision": { "type": "integer", "minimum": 0 }
+  }
+}
+
