@@ -1,3 +1,4 @@
 __pycache__
 .venv
 .env
+./services/agent-py/*.db
